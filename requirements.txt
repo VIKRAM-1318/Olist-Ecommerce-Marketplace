@@ -1,2 +1,4 @@
-pandas>=2.0.0
-numpy>=1.24.0
+# Pinned 2026-11-30: pandas 2.2.x / numpy 1.26.x support Python 3.9-3.12.
+# Verified locally against pandas 2.1.4 / numpy 1.26.4 (API-compatible).
+pandas==2.2.2
+numpy==1.26.4
