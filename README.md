@@ -18,7 +18,7 @@ Operating a nationwide marketplace in Brazil presents severe logistics, seller g
 
 ## 3. Project Objectives
 * Ingest and validate 8 relational operational tables preserving normalized relational integrity.
-* Build a production-grade Python ETL pipeline (`Python/process_olist_data.py`) to automate timestamp parsing and SLA flag derivation.
+* Build a Python validation/ETL pipeline (`Python/process_olist_data.py`) that parses timestamps, derives delivery metrics and SLA flags, and checks schemas, primary keys and referential integrity.
 * Author advanced SQL queries (`SQL/olist_analytics_queries.sql`) covering financial KPIs, delivery lead times, and referential integrity.
 * Deliver an executive 4-page Power BI dashboard and verified high-resolution executive report.
 * Document actionable supply chain and seller management strategies.
@@ -35,8 +35,8 @@ Operating a nationwide marketplace in Brazil presents severe logistics, seller g
 
 ## 5. Tools & Technologies
 * **Power BI Desktop:** Multi-page executive dashboard, Star Schema relationship architecture, DAX measures.
-* **DAX:** 10+ core measures (`DIVIDE`, `CALCULATE`, `DISTINCTCOUNT`, `AVERAGE`).
-* **Python (Pandas, PyMuPDF):** Relational ETL pipeline, data validation, and screenshot extraction.
+* **DAX:** 9 core measures (`DIVIDE`, `CALCULATE`, `DISTINCTCOUNT`, `AVERAGE`) — see `Documentation/DAX_Measures.md`.
+* **Python (Pandas, NumPy):** Validation/ETL pipeline and data-quality checks (see `requirements.txt`).
 * **SQL (ANSI SQL / PostgreSQL / MySQL):** Relational schema DDL, SLA performance queries, and referential integrity checks.
 
 ---
@@ -65,16 +65,18 @@ Operating a nationwide marketplace in Brazil presents severe logistics, seller g
 ## 7. Data Cleaning Methodology
 Data processing is automated via [Python/process_olist_data.py](Python/process_olist_data.py):
 1. **Datetime Parsing:** Converted ISO timestamp strings across order lifecycle milestones (purchase, approval, carrier handoff, customer delivery, estimated SLA) into datetime objects.
-2. **Transit Lead-Time Computation:** Calculated `actual_delivery_days` and `estimated_delivery_days` to evaluate logistics performance.
-3. **On-Time Flag Derivation:** Assigned binary `on_time_delivery` flags (`On-Time` vs `Delayed`).
+2. **Transit Lead-Time Computation:** Calculated `actual_delivery_days`, `estimated_delivery_days` and `delivery_delay_days` (actual minus estimated) to evaluate logistics performance. The values are always re-derived from the source timestamps so they cannot drift from the data.
+3. **On-Time Flag Derivation:** Assigned `on_time_delivery` flags (`On-Time` vs `Delayed` for delivered orders, `Not Delivered` where no delivery date exists yet).
 4. **Text Cleaning & Translation:** Cleaned review comments and verified English product category mappings.
-5. **Deduplication:** Filtered redundant geolocation coordinates down to 19,015 unique postal prefixes.
+5. **Geolocation:** The shipped `cleaned_geolocation.csv` is validated as provided (19,015 deduplicated postal prefixes, see `DATASET_GUIDE.md`); the script checks its schema and keys but does not re-derive it.
+6. **Schema & Key Validation:** Every table is checked for required columns, null primary keys and duplicate keys; order items and orders are checked against their parent tables for orphan references.
 
 ---
 
 ## 8. SQL Analysis
 The project includes a complete analytical SQL suite in [SQL/olist_analytics_queries.sql](SQL/olist_analytics_queries.sql):
-* Complete relational DDL schemas with primary/foreign key constraints.
+* Complete relational DDL schemas with primary/foreign key constraints (all 8 tables, including geolocation) plus indexes on the join/filter columns.
+* Revenue and review KPIs aggregate payments and reviews in separate CTEs first, so orders with several payments or reviews cannot inflate GMV or skew the average score.
 * Marketplace GMV, order volume, unique customers, and AOV calculations.
 * Delivery transit day averages and SLA breach rate percentages.
 * Review score correlation with delivery latency.
@@ -84,7 +86,7 @@ The project includes a complete analytical SQL suite in [SQL/olist_analytics_que
 ---
 
 ## 9. Python Implementation
-* **[Python/process_olist_data.py](Python/process_olist_data.py):** Comprehensive ETL script validating all 8 relational tables, verifying primary/foreign keys, and standardizing operational schemas.
+* **[Python/process_olist_data.py](Python/process_olist_data.py):** ETL/validation script for all 8 relational tables — schema and primary-key checks, timestamp standardisation, delivery-metric derivation, review-text cleaning, and referential-integrity verification. Validation-only by default; pass `--write` to also write validated, primary-key-sorted CSVs to `validated/` (git-ignored). See `tests/test_process_olist_data.py` for the smoke tests.
 
 ---
 
@@ -117,6 +119,8 @@ High-resolution dashboard previews extracted directly from the executive report:
 ---
 
 ## 12. Key Performance Indicators (KPIs)
+KPI figures below are as reported by the Power BI dashboard (section 10), not recomputed by the Python script.
+
 | KPI | Value | Business Significance |
 |:---|:---:|:---|
 | **Total Revenue (GMV)** | R$ 15.44M | Total marketplace sales volume (~$3.1M USD) |
@@ -147,12 +151,14 @@ High-resolution dashboard previews extracted directly from the executive report:
 
 ## 15. Project Folder Structure
 ```
-Olist_Cleaned/
+Olist-Ecommerce-Marketplace/
 │
-├── Enterprise-Grade E-Commerce Marketplace Dashboard.pbix  # Interactive Power BI report
+├── Enterprise-Grade E-Commerce Marketplace Dashboard.pbix  # Interactive Power BI report (37.7 MB)
 ├── Enterprise-Grade E-Commerce Marketplace Dashboard.pdf   # Executive 4-page report
 ├── DATASET_GUIDE.md                                       # Architecture & table guide
-├── requirements.txt                                       # Python dependencies
+├── requirements.txt                                       # Pinned Python dependencies
+├── LICENSE                                                # MIT
+├── .env.example                                           # Optional data-dir config
 ├── cleaned_orders.csv                                     # Cleaned orders fact table
 ├── cleaned_order_items.csv                                # Order line items junction table
 ├── cleaned_customers.csv                                  # Customers dimension
@@ -162,12 +168,15 @@ Olist_Cleaned/
 ├── cleaned_sellers.csv                                    # Sellers dimension
 ├── cleaned_geolocation.csv                                # Postal coordinates
 ├── Python/
-│   └── process_olist_data.py                              # Relational ETL pipeline
+│   └── process_olist_data.py                              # Validation/ETL pipeline
 ├── SQL/
-│   └── olist_analytics_queries.sql                        # Production SQL query suite
+│   └── olist_analytics_queries.sql                        # Analytical SQL suite (DDL + queries)
 ├── Documentation/
 │   ├── DAX_Measures.md                                    # Comprehensive DAX catalog
 │   └── Olist_Analytics_Insights.md                        # Business findings
+├── tests/
+│   └── test_process_olist_data.py                         # Stdlib smoke tests (tiny fixtures)
+├── .github/workflows/ci.yml                               # Compile + smoke tests on push/PR
 └── Screenshots/
     ├── 01_olist_executive_performance.png
     ├── 02_customer_acquisition_and_growth.png
@@ -180,35 +189,64 @@ Olist_Cleaned/
 ## 16. Installation Instructions
 ```bash
 # Clone the repository
-git clone https://github.com/VIKRAM-1318/Data-Analyst-Portfolio.git
-cd "Data-Analyst-Portfolio/Olist_Cleaned"
+git clone https://github.com/VIKRAM-1318/Olist-Ecommerce-Marketplace.git
+cd Olist-Ecommerce-Marketplace
 
 # Install Python dependencies
 pip install -r requirements.txt
 ```
 
+Data files (`cleaned_*.csv`, ~85 MB) are committed in the repository, so no
+download is needed. If you keep the CSVs elsewhere, point the script at them
+with `--data-dir <dir>` or `OLIST_DATA_DIR` (see `.env.example`); never commit
+a real `.env` — it is git-ignored.
+
 ---
 
 ## 17. Execution Instructions
 ```bash
-# Run relational ETL pipeline & schema validation:
+# Validate all 8 tables (read-only; exits non-zero on validation failure):
 python Python/process_olist_data.py
+
+# Also write validated, primary-key-sorted CSVs to validated/:
+python Python/process_olist_data.py --write
+
+# Use CSVs stored elsewhere:
+python Python/process_olist_data.py --data-dir /path/to/cleaned-csvs
+# or: OLIST_DATA_DIR=/path/to/cleaned-csvs python Python/process_olist_data.py
 ```
+
+## 18. Testing
+No dataset download is needed: the tests build tiny fixture CSVs in a
+temporary directory.
+
+```bash
+# Smoke tests (stdlib unittest, 9 tests):
+python -m unittest discover -s tests -v
+
+# Compile check:
+python -m py_compile Python/process_olist_data.py tests/test_process_olist_data.py
+```
+
+CI (`.github/workflows/ci.yml`) runs the same compile check and smoke tests
+on Python 3.11 and 3.12 for every push and pull request.
 
 ---
 
-## 18. Dataset Download Instructions
+## 19. Dataset Download Instructions
 See [DATASET_GUIDE.md](DATASET_GUIDE.md) for complete details. Raw files can be downloaded from [Kaggle - Olist Brazilian E-Commerce](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce).
 
 ---
 
-## 19. Limitations & Future Work
+## 20. Limitations & Future Work
 * **Historical Horizon:** Dataset terminates in late 2018; post-2020 quick-commerce logistics advances are not captured.
+* **Dashboard figures are not recomputed here:** the KPI values in section 12 come from the Power BI dashboard; the Python script validates table structure, keys and derived delivery metrics, not the dashboard's aggregates.
+* **Large committed files:** the cleaned CSVs (~85 MB total) and the `.pbix` (37.7 MB) are committed in the repo. They are the project's content, not build artefacts — do not delete them to "clean up". Any future move to Git LFS or external storage is a deliberate, user-approved change.
 * **Future Work:** Build machine learning models to predict carrier delivery delay probability at the time of order checkout.
 
 ---
 
-## 20. Contact & Maintainer
+## 21. Contact & Maintainer
 * **Developer & Maintainer:** R Vikram
 * **GitHub:** [VIKRAM-1318 (R VIKRAM)](https://github.com/VIKRAM-1318)
 * **Email:** `rv367629@gmail.com`

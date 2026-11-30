@@ -50,8 +50,13 @@ This project utilizes the **Brazilian E-Commerce Public Dataset by Olist**, avai
 To execute the automated Python ETL and validation pipeline:
 
 ```bash
-# From repository root:
-python "Olist_Cleaned/Python/process_olist_data.py"
+# From repository root (validation only, no files written):
+python Python/process_olist_data.py
+
+# Write validated, primary-key-sorted CSVs to validated/:
+python Python/process_olist_data.py --write
+
+# CSVs stored elsewhere: --data-dir <dir> or OLIST_DATA_DIR env var.
 ```
 
 The script will:
